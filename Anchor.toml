@@ -1,0 +1,12 @@
+[toolchain]
+anchor_version = "0.32.1"
+solana_version = "4.3.0-rc.1"
+
+[programs.localnet]
+venue = "6eFXNSjT6uD9Rdgcyvgd1fXWdsD9oHLJhVxR3z9SizBH"
+clearing = "GDaJax2FzaPTLQLs9HXCyoswGUm9TeHwicN11XiRQNp3"
+truth = "9r16VwpVKGV52uZhgVtLNueRjhBbGJYL658k2zFtxxaw"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"

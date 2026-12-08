@@ -1,0 +1,62 @@
+{
+  "base_period": "2024-01",
+  "vintage": "published_snapshot",
+  "sources": {
+    "construction": {
+      "url": "https://www.federalreserve.gov/econres/notes/feds-notes/the-ai-buildout-and-the-economy-publicly-available-data-to-assess-ais-impact-accessible-20260717.htm",
+      "location": "Figure 1, private construction of data centers, Census series as published by the Federal Reserve on 2026-07-17",
+      "unit": "billions of USD, seasonally adjusted annual rate"
+    },
+    "msft_fy": {
+      "url": "https://www.sec.gov/Archives/edgar/data/789019/000095017024087843/msft-20240630.htm",
+      "location": "Cash flow statements, additions to property and equipment, fiscal years ended June 2023 and June 2024"
+    },
+    "msft_h1_2023": {
+      "url": "https://www.sec.gov/Archives/edgar/data/789019/000095017024008814/msft-20231231.htm",
+      "location": "Cash flow statements, additions to property and equipment, six months ended December 2022 and December 2023"
+    },
+    "msft_h1_2024": {
+      "url": "https://www.sec.gov/Archives/edgar/data/789019/000095017025010491/msft-20241231.htm",
+      "location": "Cash flow statements, additions to property and equipment, six months ended December 2024"
+    },
+    "amzn": {
+      "url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872425000004/amzn-20241231.htm",
+      "location": "Consolidated statements of cash flows, gross purchases of property and equipment"
+    },
+    "googl": {
+      "url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204425000014/goog-20241231.htm",
+      "location": "Consolidated statements of cash flows, purchases of property and equipment"
+    },
+    "meta": {
+      "url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680125000017/meta-20241231.htm",
+      "location": "Consolidated statements of cash flows, purchases of property and equipment, excluding finance lease repayments"
+    }
+  },
+  "construction_billions_usd_saar": {
+    "2024-01": "26.41",
+    "2025-01": "45.34",
+    "2025-02": "46.41"
+  },
+  "capex_trailing_year": {
+    "2023": {
+      "MSFT": [
+        {"source": "msft_fy", "usd_millions": 28107},
+        {"source": "msft_h1_2023", "usd_millions": -12557},
+        {"source": "msft_h1_2023", "usd_millions": 19652}
+      ],
+      "AMZN": [{"source": "amzn", "usd_millions": 52729}],
+      "GOOGL": [{"source": "googl", "usd_millions": 32251}],
+      "META": [{"source": "meta", "usd_millions": 27045}]
+    },
+    "2024": {
+      "MSFT": [
+        {"source": "msft_fy", "usd_millions": 44477},
+        {"source": "msft_h1_2023", "usd_millions": -19652},
+        {"source": "msft_h1_2024", "usd_millions": 30727}
+      ],
+      "AMZN": [{"source": "amzn", "usd_millions": 82999}],
+      "GOOGL": [{"source": "googl", "usd_millions": 52535}],
+      "META": [{"source": "meta", "usd_millions": 37256}]
+    }
+  }
+}
