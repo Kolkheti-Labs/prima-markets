@@ -11,17 +11,17 @@ Use Rust 1.97.1, Anchor CLI 0.32.1, Agave CLI 4.3.0-rc.1, and Python 3.11 or new
 ```sh
 anchor build --no-idl -- -- --locked
 cargo test --workspace --locked
-python3 -m unittest discover -s pipeline -v
+python3 -m unittest discover -s dcx -v
 ```
 
 The Rust tests include a two-wallet trading walkthrough in LiteSVM. It runs against the compiled Solana programs without needing a wallet or network connection.
 
 ## DCX fixtures
 
-The [DCX fixture](fixtures/dcx_prints.json) contains historical inputs and their calculated index readings. DCX combines construction spending, hyperscaler capital spending, and commercial electricity sales. The fixture gives the planned print replay a repeatable set of values.
+The [DCX fixture](dcx/dcx_prints.json) contains historical inputs and their calculated index readings. DCX combines construction spending, hyperscaler capital spending, and commercial electricity sales. The fixture gives the planned print replay a repeatable set of values.
 
 Recompute the checked-in readings from the saved inputs:
 
 ```sh
-python3 pipeline/dcx_fixture.py --verify fixtures/dcx_prints.json
+python3 dcx/dcx_fixture.py --verify dcx/dcx_prints.json
 ```

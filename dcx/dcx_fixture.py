@@ -8,7 +8,7 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+SOURCES_PATH = Path(__file__).resolve().with_name("dcx_sources.json")
 STATES = ("AZ", "GA", "OH", "TX", "VA")
 WEIGHTS_BPS = {"construction": 4000, "capex": 3500, "electricity": 2500}
 SCALE = 1_000_000
@@ -153,7 +153,7 @@ def main():
         verify(json.loads(options.verify.read_text()))
         return
 
-    raw = json.loads((FIXTURES / "dcx_sources.json").read_text())
+    raw = json.loads(SOURCES_PATH.read_text())
     observations = read_electricity(options.eia, raw["construction_billions_usd_saar"])
     json.dump(build(raw, observations), sys.stdout, indent=2)
     print()

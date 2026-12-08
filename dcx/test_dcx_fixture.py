@@ -6,12 +6,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from dcx_fixture import FIXTURES, STATES, build, read_electricity, verify
+from dcx_fixture import SOURCES_PATH, STATES, build, read_electricity, verify
 
 
 class FixtureTests(unittest.TestCase):
     def test_extract_and_recompute(self):
-        raw = json.loads((FIXTURES / "dcx_sources.json").read_text())
+        raw = json.loads(SOURCES_PATH.read_text())
         raw["construction_billions_usd_saar"] = {"2024-01": "10", "2025-01": "20"}
         raw["capex_trailing_year"]["2024"] = raw["capex_trailing_year"]["2023"]
         series = [
@@ -44,7 +44,7 @@ class FixtureTests(unittest.TestCase):
             verify(fixture)
 
     def test_round_half_to_even_at_final_precision(self):
-        raw = json.loads((FIXTURES / "dcx_sources.json").read_text())
+        raw = json.loads(SOURCES_PATH.read_text())
         raw["capex_trailing_year"]["2024"] = raw["capex_trailing_year"]["2023"]
         raw["construction_billions_usd_saar"] = {
             "2024-01": "80",
