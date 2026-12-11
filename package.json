@@ -1,0 +1,36 @@
+{
+  "name": "prima-markets",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1",
+    "typecheck": "next typegen && tsc --noEmit",
+    "generate": "node scripts/generate.mjs",
+    "test": "node --import tsx --test --test-isolation=none tests/*.test.ts",
+    "postinstall": "npm run generate"
+  },
+  "dependencies": {
+    "@codama/nodes-from-anchor": "1.5.7",
+    "@codama/renderers-js": "2.9.1",
+    "@solana-program/system": "0.16.0",
+    "@solana-program/token": "0.18.0",
+    "@solana/kit": "8.6.0",
+    "@solana/kit-plugin-wallet": "0.23.0",
+    "@solana/react": "8.6.0",
+    "@solana/sysvars": "8.6.0",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "codama": "1.11.1",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

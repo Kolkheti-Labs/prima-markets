@@ -1,0 +1,894 @@
+{
+  "address": "9r16VwpVKGV52uZhgVtLNueRjhBbGJYL658k2zFtxxaw",
+  "metadata": {
+    "name": "truth",
+    "version": "0.1.0",
+    "spec": "0.1.0"
+  },
+  "instructions": [
+    {
+      "name": "assert_print",
+      "discriminator": [
+        120,
+        100,
+        224,
+        31,
+        152,
+        42,
+        164,
+        252
+      ],
+      "accounts": [
+        {
+          "name": "asserter",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "market",
+          "relations": [
+            "book"
+          ]
+        },
+        {
+          "name": "book",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                226,
+                23,
+                237,
+                253,
+                89,
+                80,
+                193,
+                25,
+                2,
+                240,
+                74,
+                11,
+                29,
+                137,
+                117,
+                212,
+                94,
+                81,
+                68,
+                79,
+                152,
+                241,
+                175,
+                227,
+                196,
+                62,
+                29,
+                114,
+                162,
+                244,
+                89,
+                212
+              ]
+            }
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "assertion",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  114,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "arg",
+                "path": "seq"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asserter_tokens",
+          "writable": true
+        },
+        {
+          "name": "bond_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "assertion"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "seq",
+          "type": "u64"
+        },
+        {
+          "name": "value",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "challenge",
+      "discriminator": [
+        16,
+        107,
+        14,
+        39,
+        244,
+        150,
+        81,
+        187
+      ],
+      "accounts": [
+        {
+          "name": "challenger",
+          "signer": true
+        },
+        {
+          "name": "market",
+          "relations": [
+            "assertion"
+          ]
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "assertion",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  114,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "assertion.seq",
+                "account": "Assertion"
+              }
+            ]
+          }
+        },
+        {
+          "name": "challenger_tokens",
+          "writable": true
+        },
+        {
+          "name": "bond_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "assertion"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "finalise",
+      "discriminator": [
+        197,
+        63,
+        114,
+        249,
+        245,
+        72,
+        39,
+        132
+      ],
+      "accounts": [
+        {
+          "name": "market",
+          "relations": [
+            "book",
+            "assertion"
+          ]
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                226,
+                23,
+                237,
+                253,
+                89,
+                80,
+                193,
+                25,
+                2,
+                240,
+                74,
+                11,
+                29,
+                137,
+                117,
+                212,
+                94,
+                81,
+                68,
+                79,
+                152,
+                241,
+                175,
+                227,
+                196,
+                62,
+                29,
+                114,
+                162,
+                244,
+                89,
+                212
+              ]
+            }
+          }
+        },
+        {
+          "name": "assertion",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  114,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "assertion.seq",
+                "account": "Assertion"
+              }
+            ]
+          }
+        },
+        {
+          "name": "bond_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "assertion"
+              }
+            ]
+          }
+        },
+        {
+          "name": "winner_tokens",
+          "writable": true
+        },
+        {
+          "name": "clearing_program",
+          "address": "GDaJax2FzaPTLQLs9HXCyoswGUm9TeHwicN11XiRQNp3"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "resolve",
+      "discriminator": [
+        246,
+        150,
+        236,
+        206,
+        108,
+        63,
+        58,
+        10
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "market",
+          "relations": [
+            "assertion"
+          ]
+        },
+        {
+          "name": "assertion",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  114,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "assertion.seq",
+                "account": "Assertion"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "correct_value",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Assertion",
+      "discriminator": [
+        146,
+        138,
+        144,
+        0,
+        47,
+        3,
+        13,
+        130
+      ]
+    },
+    {
+      "name": "Book",
+      "discriminator": [
+        121,
+        34,
+        121,
+        35,
+        91,
+        62,
+        85,
+        222
+      ]
+    },
+    {
+      "name": "Market",
+      "discriminator": [
+        219,
+        190,
+        213,
+        55,
+        0,
+        227,
+        198,
+        154
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "PrintAsserted",
+      "discriminator": [
+        191,
+        252,
+        230,
+        173,
+        83,
+        156,
+        20,
+        235
+      ]
+    },
+    {
+      "name": "PrintChallenged",
+      "discriminator": [
+        223,
+        171,
+        7,
+        71,
+        131,
+        122,
+        227,
+        150
+      ]
+    },
+    {
+      "name": "PrintFinalised",
+      "discriminator": [
+        230,
+        240,
+        52,
+        158,
+        133,
+        99,
+        220,
+        225
+      ]
+    },
+    {
+      "name": "PrintResolved",
+      "discriminator": [
+        9,
+        74,
+        219,
+        45,
+        126,
+        41,
+        68,
+        234
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "WrongPrintSequence",
+      "msg": "Print sequence is not the next sequence"
+    },
+    {
+      "code": 6001,
+      "name": "ValueOutOfRange",
+      "msg": "Print value is outside the market range"
+    },
+    {
+      "code": 6002,
+      "name": "Arithmetic",
+      "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6003,
+      "name": "WrongStatus",
+      "msg": "Assertion status does not allow this action"
+    },
+    {
+      "code": 6004,
+      "name": "ChallengeWindowClosed",
+      "msg": "The challenge window has closed"
+    },
+    {
+      "code": 6005,
+      "name": "ChallengeWindowOpen",
+      "msg": "The challenge window is still open"
+    },
+    {
+      "code": 6006,
+      "name": "SelfChallenge",
+      "msg": "An asserter cannot challenge their own assertion"
+    },
+    {
+      "code": 6007,
+      "name": "WrongWinner",
+      "msg": "Payout token account does not belong to the bond winner"
+    }
+  ],
+  "types": [
+    {
+      "name": "Assertion",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "asserted_value",
+            "type": "u64"
+          },
+          {
+            "name": "final_value",
+            "type": "u64"
+          },
+          {
+            "name": "asserter",
+            "type": "pubkey"
+          },
+          {
+            "name": "challenger",
+            "type": "pubkey"
+          },
+          {
+            "name": "challenge_until",
+            "type": "i64"
+          },
+          {
+            "name": "finalised_at",
+            "type": "i64"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "AssertionStatus"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "AssertionStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Pending"
+          },
+          {
+            "name": "Disputed"
+          },
+          {
+            "name": "Resolved"
+          },
+          {
+            "name": "Finalised"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Book",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "mark",
+            "type": "u64"
+          },
+          {
+            "name": "print_seq",
+            "type": "u64"
+          },
+          {
+            "name": "post_only_until",
+            "type": "i64"
+          },
+          {
+            "name": "open_interest",
+            "docs": [
+              "Total long units. Total short units have equal magnitude."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "next_order_id",
+            "type": "u64"
+          },
+          {
+            "name": "orders",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "Order"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Market",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "run_id",
+            "type": "u64"
+          },
+          {
+            "name": "min_price",
+            "type": "u64"
+          },
+          {
+            "name": "max_price",
+            "type": "u64"
+          },
+          {
+            "name": "initial_price",
+            "type": "u64"
+          },
+          {
+            "name": "max_open_interest",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Order",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "side",
+            "type": {
+              "defined": {
+                "name": "Side"
+              }
+            }
+          },
+          {
+            "name": "price",
+            "type": "u64"
+          },
+          {
+            "name": "size",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PrintAsserted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "assertion",
+            "type": "pubkey"
+          },
+          {
+            "name": "value",
+            "type": "u64"
+          },
+          {
+            "name": "challenge_until",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PrintChallenged",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "assertion",
+            "type": "pubkey"
+          },
+          {
+            "name": "challenger",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PrintFinalised",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "value",
+            "type": "u64"
+          },
+          {
+            "name": "winner",
+            "type": "pubkey"
+          },
+          {
+            "name": "payout",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PrintResolved",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "assertion",
+            "type": "pubkey"
+          },
+          {
+            "name": "value",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Side",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Buy"
+          },
+          {
+            "name": "Sell"
+          }
+        ]
+      }
+    }
+  ]
+}

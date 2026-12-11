@@ -1,2 +1,9 @@
 /target/
 __pycache__/
+/node_modules/
+/.next/
+/.prima/
+/test-ledger/
+*.tsbuildinfo
+/lib/generated/
+/next-env.d.ts
