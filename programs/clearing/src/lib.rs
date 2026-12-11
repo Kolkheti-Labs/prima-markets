@@ -8,6 +8,8 @@ pub use state::{Book, Margin, Order, Side, BOOK_CAPACITY};
 declare_id!("GDaJax2FzaPTLQLs9HXCyoswGUm9TeHwicN11XiRQNp3");
 
 const QUOTE_DECIMALS: u8 = 6;
+const POST_ONLY_SECS: i64 = 60;
+const TRUTH_PROGRAM_ID: Pubkey = pubkey!("9r16VwpVKGV52uZhgVtLNueRjhBbGJYL658k2zFtxxaw");
 
 #[program]
 pub mod clearing {
@@ -17,6 +19,8 @@ pub mod clearing {
         ctx.accounts.book.set_inner(Book {
             market: ctx.accounts.market.key(),
             mark: ctx.accounts.market.initial_price,
+            print_seq: 0,
+            post_only_until: i64::MIN,
             open_interest: 0,
             next_order_id: 1,
             orders: Vec::new(),
@@ -35,13 +39,40 @@ pub mod clearing {
         ctx.accounts.margin.set_inner(Margin {
             owner: ctx.accounts.owner.key(),
             market: ctx.accounts.market.key(),
+            last_settled_seq: ctx.accounts.book.print_seq,
             ..Margin::default()
         });
         Ok(())
     }
 
+    pub fn on_print(ctx: Context<OnPrint>, seq: u64, value: u64) -> Result<()> {
+        let market = &ctx.accounts.market;
+        let book = &mut ctx.accounts.book;
+        require!(
+            book.print_seq.checked_add(1) == Some(seq),
+            ClearingError::WrongPrintSequence
+        );
+        require!(
+            (market.min_price..=market.max_price).contains(&value),
+            ClearingError::PriceOutOfRange
+        );
+        book.post_only_until = Clock::get()?
+            .unix_timestamp
+            .checked_add(POST_ONLY_SECS)
+            .ok_or(ClearingError::Arithmetic)?;
+        book.print_seq = seq;
+        book.mark = value;
+        book.orders.clear();
+        Ok(())
+    }
+
+    pub fn settle_position(ctx: Context<SettlePosition>) -> Result<()> {
+        settle_margin(&mut ctx.accounts.margin, &ctx.accounts.book)
+    }
+
     pub fn deposit(ctx: Context<MoveCollateral>, amount: u64) -> Result<()> {
         require_gt!(amount, 0, ClearingError::InvalidAmount);
+        settle_margin(&mut ctx.accounts.margin, &ctx.accounts.book)?;
         ctx.accounts.margin.collateral = ctx
             .accounts
             .margin
@@ -64,6 +95,7 @@ pub mod clearing {
     pub fn withdraw(ctx: Context<MoveCollateral>, amount: u64) -> Result<()> {
         require_gt!(amount, 0, ClearingError::InvalidAmount);
         let margin = &mut ctx.accounts.margin;
+        settle_margin(margin, &ctx.accounts.book)?;
         margin.collateral = margin
             .collateral
             .checked_sub(amount)
@@ -111,6 +143,7 @@ pub mod clearing {
             size,
         };
         let margin = &mut ctx.accounts.margin;
+        settle_margin(margin, book)?;
         margin.adjust_order_reserve(&order, i128::from(size), market)?;
         margin.check_collateral(market)?;
         book.next_order_id = book
@@ -142,6 +175,7 @@ pub mod clearing {
             ctx.accounts.owner.key(),
             ClearingError::WrongMaker
         );
+        settle_margin(&mut ctx.accounts.margin, book)?;
         ctx.accounts.margin.adjust_order_reserve(
             &order,
             -i128::from(order.size),
@@ -165,6 +199,10 @@ pub mod clearing {
         let market = &ctx.accounts.market;
         validate_order(market, limit_price, size)?;
         let book = &mut ctx.accounts.book;
+        require!(
+            Clock::get()?.unix_timestamp >= book.post_only_until,
+            ClearingError::PostOnlyWindow
+        );
         let index = book.best_opposite(side).ok_or(ClearingError::NoMatch)?;
         let order = book.orders[index];
         require!(order.id == expected_order_id, ClearingError::OrderChanged);
@@ -186,6 +224,8 @@ pub mod clearing {
         let filled = size.min(order.size);
         let maker = &mut ctx.accounts.maker;
         let taker = &mut ctx.accounts.taker;
+        settle_margin(maker, book)?;
+        settle_margin(taker, book)?;
         let previous_longs = maker.long_size() + taker.long_size();
         maker.adjust_order_reserve(&order, -i128::from(filled), market)?;
         maker.apply_fill(order.side, filled, order.price)?;
@@ -218,6 +258,18 @@ pub mod clearing {
         });
         Ok(())
     }
+}
+
+fn settle_margin(margin: &mut Margin, book: &Book) -> Result<()> {
+    if let Some(pnl) = margin.settle(book)? {
+        emit!(PositionSettled {
+            market: book.market,
+            owner: margin.owner,
+            seq: book.print_seq,
+            pnl,
+        });
+    }
+    Ok(())
 }
 
 fn validate_order(market: &Market, price: u64, size: u64) -> Result<()> {
@@ -268,6 +320,31 @@ pub struct InitializeMargin<'info> {
     )]
     pub margin: Account<'info, Margin>,
     pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(seq: u64)]
+pub struct OnPrint<'info> {
+    pub market: Account<'info, Market>,
+    #[account(mut, seeds = [b"book", market.key().as_ref()], bump, has_one = market)]
+    pub book: Account<'info, Book>,
+    #[account(
+        seeds = [b"assertion", market.key().as_ref(), &seq.to_le_bytes()], bump,
+        seeds::program = TRUTH_PROGRAM_ID
+    )]
+    pub assertion: Signer<'info>,
+}
+
+#[derive(Accounts)]
+pub struct SettlePosition<'info> {
+    pub market: Account<'info, Market>,
+    #[account(seeds = [b"book", market.key().as_ref()], bump, has_one = market)]
+    pub book: Account<'info, Book>,
+    #[account(
+        mut, seeds = [b"margin", market.key().as_ref(), margin.owner.as_ref()], bump,
+        has_one = market
+    )]
+    pub margin: Account<'info, Margin>,
 }
 
 #[derive(Accounts)]
@@ -351,6 +428,14 @@ pub struct Fill {
     pub size: u64,
 }
 
+#[event]
+pub struct PositionSettled {
+    pub market: Pubkey,
+    pub owner: Pubkey,
+    pub seq: u64,
+    pub pnl: i128,
+}
+
 #[error_code]
 pub enum ClearingError {
     #[msg("Collateral mint must have six decimals")]
@@ -379,4 +464,8 @@ pub enum ClearingError {
     SelfTrade,
     #[msg("Trade exceeds the market open interest cap")]
     OpenInterestCap,
+    #[msg("Print sequence is not the next sequence")]
+    WrongPrintSequence,
+    #[msg("Only non-crossing limits can be placed during the post-print window")]
+    PostOnlyWindow,
 }

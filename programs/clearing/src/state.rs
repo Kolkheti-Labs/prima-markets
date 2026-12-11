@@ -34,6 +34,8 @@ pub struct Order {
 pub struct Book {
     pub market: Pubkey,
     pub mark: u64,
+    pub print_seq: u64,
+    pub post_only_until: i64,
     /// Total long units. Total short units have equal magnitude.
     pub open_interest: u64,
     pub next_order_id: u64,
@@ -65,9 +67,10 @@ pub struct Margin {
     pub market: Pubkey,
     pub collateral: u64,
     pub size: i64,
-    /// Signed quote cash paid for fills since the last flat position.
+    /// Signed quote cost of the position, rebased at each settled print.
     pub cost_basis: i128,
     pub realised_pnl: i128,
+    pub last_settled_seq: u64,
     /// Worst-case loss from any subset of bids filling at the lower price bound.
     pub bid_reserve: i128,
     /// Worst-case loss from any subset of asks filling at the upper price bound.
@@ -75,6 +78,36 @@ pub struct Margin {
 }
 
 impl Margin {
+    pub(crate) fn settle(&mut self, book: &Book) -> Result<Option<i128>> {
+        if self.last_settled_seq == book.print_seq {
+            return Ok(None);
+        }
+
+        let cost_basis = i128::from(self.size) * i128::from(book.mark);
+        let pnl = cost_basis
+            .checked_sub(self.cost_basis)
+            .ok_or(ClearingError::Arithmetic)?;
+        self.realise_pnl(pnl)?;
+        self.cost_basis = cost_basis;
+        self.last_settled_seq = book.print_seq;
+        self.bid_reserve = 0;
+        self.ask_reserve = 0;
+        Ok(Some(pnl))
+    }
+
+    fn realise_pnl(&mut self, pnl: i128) -> Result<()> {
+        let collateral = i128::from(self.collateral)
+            .checked_add(pnl)
+            .ok_or(ClearingError::Arithmetic)?;
+        self.collateral =
+            u64::try_from(collateral).map_err(|_| ClearingError::InsufficientCollateral)?;
+        self.realised_pnl = self
+            .realised_pnl
+            .checked_add(pnl)
+            .ok_or(ClearingError::Arithmetic)?;
+        Ok(())
+    }
+
     pub(crate) fn long_size(&self) -> u128 {
         self.size.max(0) as u128
     }
@@ -115,15 +148,7 @@ impl Margin {
                 .cost_basis
                 .checked_neg()
                 .ok_or(ClearingError::Arithmetic)?;
-            let collateral = i128::from(self.collateral)
-                .checked_add(pnl)
-                .ok_or(ClearingError::Arithmetic)?;
-            self.collateral =
-                u64::try_from(collateral).map_err(|_| ClearingError::InsufficientCollateral)?;
-            self.realised_pnl = self
-                .realised_pnl
-                .checked_add(pnl)
-                .ok_or(ClearingError::Arithmetic)?;
+            self.realise_pnl(pnl)?;
             self.cost_basis = 0;
         }
         Ok(())
