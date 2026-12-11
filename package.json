@@ -8,7 +8,9 @@
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "next typegen && tsc --noEmit",
     "generate": "node scripts/generate.mjs",
+    "operator": "node --import tsx scripts/operator.ts",
     "test": "node --import tsx --test --test-isolation=none tests/*.test.ts",
+    "test:local": "node --import tsx scripts/smoke.ts",
     "postinstall": "npm run generate"
   },
   "dependencies": {
