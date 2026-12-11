@@ -13,13 +13,16 @@ cpi = ["no-entrypoint"]
 no-entrypoint = []
 no-idl = []
 no-log-ix-name = []
-idl-build = ["anchor-lang/idl-build"]
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "clearing/idl-build", "venue/idl-build"]
 anchor-debug = []
 custom-heap = []
 custom-panic = []
 
 [dependencies]
 anchor-lang.workspace = true
+anchor-spl = { version = "=0.32.1", default-features = false, features = ["token"] }
+clearing = { path = "../clearing", features = ["cpi"] }
+venue = { path = "../venue", features = ["cpi"] }
 
 [lints]
 workspace = true
