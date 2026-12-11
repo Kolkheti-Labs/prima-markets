@@ -11,12 +11,14 @@ use clearing::{Book, Margin, Side};
 use litesvm::{types::TransactionResult, LiteSVM};
 use solana_account::Account;
 use solana_address::Address;
+use solana_clock::Clock;
 use solana_instruction::{AccountMeta, Instruction};
 use solana_keypair::Keypair;
 use solana_message::Message;
 use solana_signer::Signer;
 use solana_transaction::Transaction;
 use std::path::Path;
+use truth::{Assertion, AssertionStatus, BOND};
 
 const UNIT: u64 = 1_000_000;
 
@@ -316,6 +318,26 @@ impl Demo {
             },
         )
     }
+
+    fn settle(&mut self, payer: &Trader, trader: &Trader) -> TransactionResult {
+        execute(
+            &mut self.svm,
+            &payer.signer,
+            clearing::ID,
+            clearing::accounts::SettlePosition {
+                market: self.market,
+                book: self.book,
+                margin: trader.margin,
+            },
+            clearing::instruction::SettlePosition {},
+        )
+    }
+
+    fn set_time(&mut self, unix_timestamp: i64) {
+        let mut clock: Clock = self.svm.get_sysvar();
+        clock.unix_timestamp = unix_timestamp;
+        self.svm.set_sysvar(&clock);
+    }
 }
 
 #[test]
@@ -409,4 +431,367 @@ fn two_wallets_trade_and_reconcile_collateral() {
     }
     assert_eq!(balance(&demo.svm, demo.vault), 0);
     println!("Positions closed: Alice withdrew 1,030 test USDC, Bob withdrew 970, vault balance 0");
+}
+
+struct PrintAccounts {
+    seq: u64,
+    assertion: Pubkey,
+    bond_vault: Pubkey,
+}
+
+impl PrintAccounts {
+    fn new(market: Pubkey, seq: u64) -> Self {
+        let (assertion, _) = Pubkey::find_program_address(
+            &[b"assertion", market.as_ref(), &seq.to_le_bytes()],
+            &truth::ID,
+        );
+        let (bond_vault, _) =
+            Pubkey::find_program_address(&[b"bond", assertion.as_ref()], &truth::ID);
+        Self {
+            seq,
+            assertion,
+            bond_vault,
+        }
+    }
+
+    fn post(
+        &self,
+        demo: &mut Demo,
+        asserter: &Trader,
+        tokens: Pubkey,
+        value: u64,
+    ) -> TransactionResult {
+        execute(
+            &mut demo.svm,
+            &asserter.signer,
+            truth::ID,
+            truth::accounts::AssertPrint {
+                asserter: asserter.owner,
+                market: demo.market,
+                book: demo.book,
+                mint: demo.mint,
+                assertion: self.assertion,
+                asserter_tokens: tokens,
+                bond_vault: self.bond_vault,
+                token_program: TOKEN_ID,
+                system_program: system_program::ID,
+            },
+            truth::instruction::AssertPrint {
+                seq: self.seq,
+                value,
+            },
+        )
+    }
+
+    fn challenge(&self, demo: &mut Demo, challenger: &Trader, tokens: Pubkey) -> TransactionResult {
+        execute(
+            &mut demo.svm,
+            &challenger.signer,
+            truth::ID,
+            truth::accounts::Challenge {
+                challenger: challenger.owner,
+                market: demo.market,
+                mint: demo.mint,
+                assertion: self.assertion,
+                challenger_tokens: tokens,
+                bond_vault: self.bond_vault,
+                token_program: TOKEN_ID,
+            },
+            truth::instruction::Challenge {},
+        )
+    }
+
+    fn resolve(&self, demo: &mut Demo, admin: &Trader, correct_value: u64) -> TransactionResult {
+        execute(
+            &mut demo.svm,
+            &admin.signer,
+            truth::ID,
+            truth::accounts::Resolve {
+                admin: admin.owner,
+                market: demo.market,
+                assertion: self.assertion,
+            },
+            truth::instruction::Resolve { correct_value },
+        )
+    }
+
+    fn finalise(
+        &self,
+        demo: &mut Demo,
+        payer: &Trader,
+        winner_tokens: Pubkey,
+    ) -> TransactionResult {
+        execute(
+            &mut demo.svm,
+            &payer.signer,
+            truth::ID,
+            truth::accounts::Finalise {
+                market: demo.market,
+                mint: demo.mint,
+                book: demo.book,
+                assertion: self.assertion,
+                bond_vault: self.bond_vault,
+                winner_tokens,
+                clearing_program: clearing::ID,
+                token_program: TOKEN_ID,
+            },
+            truth::instruction::Finalise {},
+        )
+    }
+}
+
+fn seed_print_tokens(demo: &mut Demo, trader: &Trader, amount: u64, state: AccountState) -> Pubkey {
+    let account = Pubkey::new_unique();
+    let mut mint = Mint::unpack(&demo.svm.get_account(&address(demo.mint)).unwrap().data).unwrap();
+    mint.supply += amount;
+    seed_token_data(&mut demo.svm, demo.mint, mint);
+    seed_token_data(
+        &mut demo.svm,
+        account,
+        TokenAccount {
+            mint: demo.mint,
+            owner: trader.owner,
+            amount,
+            delegate: COption::None,
+            state,
+            is_native: COption::None,
+            delegated_amount: 0,
+            close_authority: COption::None,
+        },
+    );
+    account
+}
+
+#[test]
+fn bonded_dcx_prints_settle_and_release_reserves() {
+    let (mut demo, alice, bob) = Demo::new(5);
+    let deploy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy");
+    demo.svm
+        .add_program_from_file(address(truth::ID), deploy.join("truth.so"))
+        .expect("build truth for SBF before running this test");
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../../dcx/dcx_prints.json")).unwrap();
+    let prints = fixture["prints"].as_array().unwrap();
+    assert_eq!(prints[0]["value"].as_u64().unwrap(), 100 * UNIT);
+    let jan = prints[1]["value"].as_u64().unwrap();
+    let feb = prints[2]["value"].as_u64().unwrap();
+
+    let alice_bond = seed_print_tokens(&mut demo, &alice, BOND, AccountState::Initialized);
+    let bob_bond = seed_print_tokens(&mut demo, &bob, BOND, AccountState::Initialized);
+    let frozen = seed_print_tokens(&mut demo, &bob, 0, AccountState::Frozen);
+    demo.place(&bob, Side::Sell, 120, 1).unwrap();
+    demo.take(&alice, &bob, Side::Buy, 120, 1, 1).unwrap();
+    demo.place(&alice, Side::Buy, 117, 1).unwrap();
+    demo.place(&bob, Side::Sell, 122, 1).unwrap();
+    let alice_margin: Margin = read(&demo.svm, alice.margin);
+    let bob_margin: Margin = read(&demo.svm, bob.margin);
+    assert_eq!(alice_margin.bid_reserve, 37_000_000);
+    assert_eq!(bob_margin.ask_reserve, 38_000_000);
+
+    demo.set_time(1_000);
+    let first = PrintAccounts::new(demo.market, 1);
+    let second = PrintAccounts::new(demo.market, 2);
+    assert_error(
+        second.post(&mut demo, &alice, alice_bond, feb),
+        "WrongPrintSequence",
+    );
+    assert_error(
+        first.post(&mut demo, &alice, alice_bond, 161 * UNIT),
+        "ValueOutOfRange",
+    );
+    assert_error(
+        execute(
+            &mut demo.svm,
+            &alice.signer,
+            clearing::ID,
+            clearing::accounts::OnPrint {
+                market: demo.market,
+                book: demo.book,
+                assertion: alice.owner,
+            },
+            clearing::instruction::OnPrint { seq: 1, value: jan },
+        ),
+        "ConstraintSeeds",
+    );
+    first.post(&mut demo, &alice, alice_bond, jan).unwrap();
+    assert!(first.post(&mut demo, &alice, alice_bond, jan).is_err());
+    assert_eq!(balance(&demo.svm, first.bond_vault), BOND);
+    assert_eq!(balance(&demo.svm, alice_bond), 0);
+    assert_error(
+        first.challenge(&mut demo, &alice, alice_bond),
+        "SelfChallenge",
+    );
+    assert_error(
+        first.finalise(&mut demo, &bob, alice_bond),
+        "ChallengeWindowOpen",
+    );
+
+    let first_state: Assertion = read(&demo.svm, first.assertion);
+    assert_eq!(first_state.challenge_until, 1_060);
+    demo.set_time(1_060);
+    assert_error(
+        first.challenge(&mut demo, &bob, bob_bond),
+        "ChallengeWindowClosed",
+    );
+    first.finalise(&mut demo, &bob, alice_bond).unwrap();
+    let first_state: Assertion = read(&demo.svm, first.assertion);
+    let first_book: Book = read(&demo.svm, demo.book);
+    assert_eq!(first_state.status, AssertionStatus::Finalised);
+    assert_eq!(first_state.final_value, jan);
+    assert_eq!(first_state.finalised_at, 1_060);
+    assert_eq!((first_book.print_seq, first_book.mark), (1, jan));
+    assert_eq!(first_book.post_only_until, 1_120);
+    assert_eq!(first_book.open_interest, 1);
+    assert!(first_book.orders.is_empty());
+    assert_eq!(balance(&demo.svm, first.bond_vault), 0);
+    assert_eq!(balance(&demo.svm, alice_bond), BOND);
+    assert_error(first.finalise(&mut demo, &bob, alice_bond), "WrongStatus");
+
+    demo.settle(&bob, &alice).unwrap();
+    demo.settle(&bob, &alice).unwrap();
+    let alice_margin: Margin = read(&demo.svm, alice.margin);
+    assert_eq!(alice_margin.size, 1);
+    assert_eq!(alice_margin.last_settled_seq, 1);
+    assert_eq!(alice_margin.cost_basis, i128::from(jan));
+    assert_eq!(alice_margin.realised_pnl, 29_946_197);
+    assert_eq!(alice_margin.collateral, 1_029_946_197);
+    assert_eq!((alice_margin.bid_reserve, alice_margin.ask_reserve), (0, 0));
+
+    // Exercise the first print on the short and the IOC boundary, then replay
+    // from the same state with the short untouched through the second print.
+    let before_short_settlement = demo.svm.clone();
+    demo.settle(&alice, &bob).unwrap();
+    let bob_margin: Margin = read(&demo.svm, bob.margin);
+    assert_eq!(bob_margin.size, -1);
+    assert_eq!(bob_margin.cost_basis, -i128::from(jan));
+    assert_eq!(bob_margin.realised_pnl, -29_946_197);
+    assert_eq!(bob_margin.collateral, 970_053_803);
+    assert_eq!((bob_margin.bid_reserve, bob_margin.ask_reserve), (0, 0));
+    demo.place(&alice, Side::Buy, 150, 1).unwrap();
+    assert_error(demo.place(&bob, Side::Sell, 150, 1), "WouldCross");
+    demo.set_time(1_119);
+    assert_error(
+        demo.take(&bob, &alice, Side::Sell, 150, 1, 4),
+        "PostOnlyWindow",
+    );
+    demo.set_time(1_120);
+    demo.take(&bob, &alice, Side::Sell, 150, 1, 4).unwrap();
+    demo.svm = before_short_settlement;
+    println!("January DCX 149.946197: long +29.946197 USDC, short -29.946197 USDC");
+
+    demo.set_time(1_120);
+    demo.place(&alice, Side::Buy, 150, 1).unwrap();
+    second
+        .post(&mut demo, &alice, alice_bond, feb + UNIT)
+        .unwrap();
+    second.challenge(&mut demo, &bob, bob_bond).unwrap();
+    assert_eq!(balance(&demo.svm, second.bond_vault), 2 * BOND);
+    assert_error(second.challenge(&mut demo, &bob, bob_bond), "WrongStatus");
+    assert_error(second.finalise(&mut demo, &bob, bob_bond), "WrongStatus");
+    assert_error(second.resolve(&mut demo, &bob, feb), "ConstraintHasOne");
+    assert_error(
+        second.resolve(&mut demo, &alice, 79 * UNIT),
+        "ValueOutOfRange",
+    );
+
+    // Finalise before the original deadline when the admin upholds the assertion.
+    let unresolved_dispute = demo.svm.clone();
+    second.resolve(&mut demo, &alice, feb + UNIT).unwrap();
+    second.finalise(&mut demo, &bob, alice_bond).unwrap();
+    assert_eq!(balance(&demo.svm, alice_bond), 2 * BOND);
+    assert_eq!(balance(&demo.svm, bob_bond), 0);
+    let upheld: Book = read(&demo.svm, demo.book);
+    assert_eq!(upheld.mark, feb + UNIT);
+    demo.svm = unresolved_dispute;
+
+    demo.set_time(1_200);
+    assert_error(second.finalise(&mut demo, &bob, bob_bond), "WrongStatus");
+    second.resolve(&mut demo, &alice, feb).unwrap();
+    assert_eq!(balance(&demo.svm, second.bond_vault), 2 * BOND);
+    assert_error(
+        second.finalise(&mut demo, &alice, alice_bond),
+        "WrongWinner",
+    );
+
+    let failure = second.finalise(&mut demo, &alice, frozen).unwrap_err();
+    assert!(failure
+        .meta
+        .logs
+        .iter()
+        .any(|log| log.contains("Instruction: OnPrint")));
+    assert!(failure
+        .meta
+        .logs
+        .iter()
+        .any(|log| log.contains("Account is frozen")));
+    let book: Book = read(&demo.svm, demo.book);
+    let assertion: Assertion = read(&demo.svm, second.assertion);
+    assert_eq!(
+        (book.print_seq, book.mark, book.post_only_until),
+        (1, jan, 1_120)
+    );
+    assert_eq!(book.orders.len(), 1);
+    assert_eq!(assertion.status, AssertionStatus::Resolved);
+    assert_eq!(balance(&demo.svm, second.bond_vault), 2 * BOND);
+
+    second.finalise(&mut demo, &alice, bob_bond).unwrap();
+    assert_error(second.finalise(&mut demo, &alice, bob_bond), "WrongStatus");
+    let assertion: Assertion = read(&demo.svm, second.assertion);
+    let book: Book = read(&demo.svm, demo.book);
+    assert_eq!(assertion.status, AssertionStatus::Finalised);
+    assert_eq!(
+        (assertion.asserted_value, assertion.final_value),
+        (feb + UNIT, feb)
+    );
+    assert_eq!(
+        (book.print_seq, book.mark, book.post_only_until),
+        (2, feb, 1_260)
+    );
+    assert_eq!(book.open_interest, 1);
+    assert!(book.orders.is_empty());
+    assert_eq!(balance(&demo.svm, second.bond_vault), 0);
+    assert_eq!(balance(&demo.svm, alice_bond), 0);
+    assert_eq!(balance(&demo.svm, bob_bond), 2 * BOND);
+
+    // Withdrawal and order placement each settle before using collateral.
+    let bob_margin: Margin = read(&demo.svm, bob.margin);
+    assert_eq!(bob_margin.last_settled_seq, 0);
+    demo.move_collateral(&alice, clearing::instruction::Withdraw { amount: UNIT })
+        .unwrap();
+    demo.place(&bob, Side::Sell, 152, 1).unwrap();
+    demo.settle(&alice, &bob).unwrap();
+    let alice_margin: Margin = read(&demo.svm, alice.margin);
+    let bob_margin: Margin = read(&demo.svm, bob.margin);
+    assert_eq!(
+        (alice_margin.last_settled_seq, bob_margin.last_settled_seq),
+        (2, 2)
+    );
+    assert_eq!((alice_margin.size, bob_margin.size), (1, -1));
+    assert_eq!(
+        (alice_margin.cost_basis, bob_margin.cost_basis),
+        (i128::from(feb), -i128::from(feb))
+    );
+    assert_eq!(
+        (alice_margin.realised_pnl, bob_margin.realised_pnl),
+        (29_154_611, -29_154_611)
+    );
+    assert_eq!(
+        (alice_margin.collateral, bob_margin.collateral),
+        (1_028_154_611, 970_845_389)
+    );
+    assert_eq!(
+        (alice_margin.bid_reserve, bob_margin.ask_reserve),
+        (0, 8_000_000)
+    );
+    assert_eq!(balance(&demo.svm, alice.tokens), UNIT);
+    assert_eq!(
+        alice_margin.collateral + bob_margin.collateral,
+        balance(&demo.svm, demo.vault)
+    );
+    demo.order(&bob, clearing::instruction::CancelOrder { order_id: 5 })
+        .unwrap();
+    let bob_margin: Margin = read(&demo.svm, bob.margin);
+    assert_eq!(bob_margin.ask_reserve, 0);
+    println!("February DCX 149.154611: cumulative long +29.154611 USDC, short -29.154611 USDC");
+    println!("Escrow paid once: Alice 0 USDC, Bob 10,000 USDC, both bond vaults empty");
 }
