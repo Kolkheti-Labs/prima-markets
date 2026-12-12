@@ -15,8 +15,8 @@ import { prints } from "./fixture";
 import { getInitializeBookInstruction } from "./generated/clearing";
 import { findMarketPda, getCreateMarketInstruction } from "./generated/venue";
 import { marketAccounts, readMarket, tokenAddress } from "./market";
-import { DEFAULT_RPC, localRpcUrl, parseSettings, type Settings } from "./settings";
-import { connectRpc, prepare, submit, type Rpc } from "./transactions";
+import { clusterRpcUrl, parseSettings, type Cluster, type Settings } from "./settings";
+import { connectRpc, prepare, submit, verifyCluster, type Rpc } from "./transactions";
 
 export type Send = (payer: TransactionSigner, instructions: readonly Instruction[], description: string) => Promise<string>;
 export const runDirectory = () => process.env.PRIMA_RUN_DIR ?? ".prima";
@@ -68,7 +68,7 @@ async function mintInstructions(settings: Settings, faucet: TransactionSigner, o
 }
 
 export async function claimTokens(settings: Settings, faucet: TransactionSigner, owner: Address, send?: Send) {
-  const rpc = connectRpc(settings.rpcUrl);
+  const rpc = connectRpc(settings.rpcUrl, settings.cluster);
   // A rent-exempt marker and the mint happen atomically. The marker survives a process
   // restart and keeps simultaneous requests from issuing duplicate allocations.
   const seed = createHash("sha256").update(`${settings.market}:${owner}`).digest("hex").slice(0, 32);
@@ -95,26 +95,39 @@ export async function claimTokens(settings: Settings, faucet: TransactionSigner,
   }
 }
 
-export async function initializeRun(directory: string, url: string, makeSend: (rpc: Rpc) => Send) {
-  const rpcUrl = localRpcUrl(url);
-  const rpc = connectRpc(rpcUrl);
+export async function initializeRun(
+  directory: string, url: string, makeSend: (rpc: Rpc) => Send, cluster: Cluster = "localnet", runId = 0n,
+) {
+  const rpcUrl = clusterRpcUrl(url, cluster);
+  const rpc = connectRpc(rpcUrl, cluster);
+  await verifyCluster(rpc, cluster);
   const send = makeSend(rpc);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const [admin, faucet, challenger, maker] = await Promise.all(
     (["admin", "faucet", "challenger", "maker"] as const).map((role) => getSigner(directory, role, true)),
   );
-  const runId = 0n;
   const [market] = await findMarketPda({ admin: admin.address, runId });
-  const mintSeed = "dcx-demo-mint";
+  const mintSeed = cluster === "localnet" ? "dcx-demo-mint" : `dcx-mint-${runId}`;
   const mint = await createAddressWithSeed({ baseAddress: admin.address, programAddress: TOKEN_PROGRAM_ADDRESS, seed: mintSeed });
-  const settings = { rpcUrl, market, mint };
+  const settings = { cluster, rpcUrl, market, mint };
+  if (cluster === "devnet") {
+    const funding = [[admin, 100_000_000n], [faucet, 120_000_000n], [challenger, 100_000_000n]] as const;
+    const balances = await Promise.all(funding.map(async ([signer, minimum]) => ({
+      owner: signer.address, minimum, balance: (await rpc.getBalance(signer.address, confirmed).send()).value,
+    })));
+    const unfunded = balances.filter(({ minimum, balance }) => balance < minimum);
+    if (unfunded.length > 0) {
+      throw new Error(`Fund these devnet operator wallets and retry: ${unfunded
+        .map(({ owner, minimum }) => `${owner} (${minimum} lamports minimum)`).join(", ")}`);
+    }
+  }
   const accounts = await marketAccounts(settings);
   const existingBook = await fetchEncodedAccount(rpc, accounts.book, confirmed);
   if (existingBook.exists) {
     const { market: existing } = await readMarket(rpc, settings);
     if (existing.admin !== admin.address) throw new Error("The existing market has a different admin.");
   } else {
-    await airdrop(rpc, admin.address);
+    if (cluster === "localnet") await airdrop(rpc, admin.address);
     const space = BigInt(getMintSize());
     const amount = await rpc.getMinimumBalanceForRentExemption(space, confirmed).send();
     await send(admin, [
@@ -129,8 +142,10 @@ export async function initializeRun(directory: string, url: string, makeSend: (r
       getInitializeBookInstruction({ ...accounts, admin, tokenProgram: TOKEN_PROGRAM_ADDRESS }),
     ], `Create test mint ${mint} and DCX market ${market}`);
   }
-  await airdrop(rpc, faucet.address);
-  await Promise.all([airdrop(rpc, challenger.address), airdrop(rpc, maker.address)]);
+  if (cluster === "localnet") {
+    await airdrop(rpc, faucet.address);
+    await Promise.all([airdrop(rpc, challenger.address), airdrop(rpc, maker.address)]);
+  }
 
   const adminAta = await tokenAddress(mint, admin.address);
   if (!(await fetchEncodedAccount(rpc, adminAta, confirmed)).exists) {
@@ -152,5 +167,3 @@ export async function initializeRun(directory: string, url: string, makeSend: (r
   await writeFile(join(directory, "market.json"), JSON.stringify(settings, null, 2) + "\n", { mode: 0o600 });
   return settings;
 }
-
-export { DEFAULT_RPC };

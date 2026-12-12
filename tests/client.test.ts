@@ -5,10 +5,17 @@ import { formatAmount, parseAmount, parseSize, pnlAtMark } from "../lib/amounts"
 import { BOOK_DISCRIMINATOR, CLEARING_PROGRAM_ADDRESS, getBookDecoder, getBookEncoder, getTakeOrderInstructionDataDecoder } from "../lib/generated/clearing";
 import { VENUE_PROGRAM_ADDRESS } from "../lib/generated/venue";
 import { decodeChecked, printAccounts, Side, sortedOrders, takeInstruction } from "../lib/market";
-import { localRpcUrl } from "../lib/settings";
+import { DEVNET_RPC, localRpcUrl, parseSettings } from "../lib/settings";
 
 const market = address("11111111111111111111111111111111");
-const settings = { market, mint: CLEARING_PROGRAM_ADDRESS, rpcUrl: "http://127.0.0.1:8899" };
+const settings = parseSettings({ market, mint: CLEARING_PROGRAM_ADDRESS, rpcUrl: "http://127.0.0.1:8899" });
+
+test("keeps old run files on localnet and requires an explicit devnet RPC", () => {
+  assert.equal(settings.cluster, "localnet");
+  assert.equal(parseSettings({ ...settings, cluster: "devnet", rpcUrl: DEVNET_RPC }).cluster, "devnet");
+  assert.throws(() => parseSettings({ ...settings, rpcUrl: DEVNET_RPC }));
+  assert.throws(() => parseSettings({ ...settings, cluster: "devnet", rpcUrl: "https://api.mainnet-beta.solana.com" }));
+});
 
 test("keeps fixed-point values exact and rejects values outside the wire format", () => {
   assert.equal(parseAmount("149.946197"), 149_946_197n);

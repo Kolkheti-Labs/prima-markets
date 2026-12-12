@@ -22,12 +22,12 @@ Use Node.js 24 and npm with the Solana toolchain above. Build the SBF programs, 
 
 ```sh
 solana-test-validator --bind-address 127.0.0.1 \
-  --bpf-program 6eFXNSjT6uD9Rdgcyvgd1fXWdsD9oHLJhVxR3z9SizBH target/deploy/venue.so \
-  --bpf-program GDaJax2FzaPTLQLs9HXCyoswGUm9TeHwicN11XiRQNp3 target/deploy/clearing.so \
-  --bpf-program 9r16VwpVKGV52uZhgVtLNueRjhBbGJYL658k2zFtxxaw target/deploy/truth.so
+  --bpf-program BNTEX4ge2qDwGprCTX6cXZbwbLUTWCcxSfmBzscKYg4X target/deploy/venue.so \
+  --bpf-program PC3gAwrkeMUhQh546zhg9N6u8oMm7q4s3MNhhadASDe target/deploy/clearing.so \
+  --bpf-program DtE92GnoWZoCywkvTLqZn6jT41hVauLyrN3dKaXRF7CX target/deploy/truth.so
 ```
 
-The validator creates `test-ledger/` on first launch. In another terminal, initialise the local demo accounts and launch the UI:
+The validator creates `test-ledger/` on first launch. Use a fresh ledger and run directory if you previously ran a build with different program IDs. In another terminal, initialise the local demo accounts and launch the UI:
 
 ```sh
 export PRIMA_RUN_DIR=.prima/run-1
@@ -36,6 +36,8 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:3000` with a Wallet Standard wallet that advertises `solana:localnet` and supports signing legacy transactions. Use two distinct wallet addresses, either in separate browser profiles or by disconnecting and switching accounts. The claim button funds each wallet with 1,000 test USDC and 0.05 local SOL. Demo operator keys and the selected market config live under `PRIMA_RUN_DIR`.
+
+To open the walletless judge walkthrough locally, run `npm run dev:judge` and visit `http://127.0.0.1:3000`. It does not need a local validator or wallet. Its buttons advance a replay of the recorded devnet rehearsal; they do not send transactions. The guide, chart, book and position panels show the selected replay state, with current devnet state identified separately.
 
 1. Claim and deposit the test USDC from each wallet. Have Bob post a one-unit sell limit at `120` and Alice take it. Leave a further order on the book, for example a one-unit ask at `152`.
 2. Keep the trading page visible. In a separate terminal, the presenter runs both prints with one command:
@@ -78,3 +80,29 @@ Recompute the checked-in readings from the saved inputs:
 ```sh
 python3 dcx/dcx_fixture.py --verify dcx/dcx_prints.json
 ```
+
+## Devnet rehearsal
+
+Use the devnet deployment addresses in `Anchor.toml`. Build SBPF v3 artifacts for devnet, where new v0–v2 deployments are disabled:
+
+```sh
+anchor build --no-idl -- --arch v3 --sbf-out-dir "$PWD/target/deploy-v3"
+```
+
+The operator checks the public devnet RPC before preparing transactions. Use a separate local run directory and choose a fresh run ID to create a different demo market and mint. If the operator wallets are new, `init` prints their public addresses and minimum balances so you can fund them and retry.
+
+```sh
+export PRIMA_RUN_DIR=.prima/devnet-demo
+npm run operator -- init --cluster devnet --run-id 1
+npm run operator -- fund <alice-wallet>
+npm run operator -- fund <bob-wallet>
+npm run dev
+```
+
+Use two browser wallets configured for devnet. Deposit the test USDC, open the one-unit positions at `120`, and leave another order in the book. Run `npm run operator -- replay` from the same run directory and approve the simulated transactions. Settle both positions from the trading page and record the opening trade, February challenge and finalization, and both settlement signatures.
+
+For a scripted rehearsal on a fresh, initialized devnet market, run `npm run test:devnet` with the same `PRIMA_RUN_DIR`. It uses two disposable wallets, simulates and sends real devnet transactions, and prints the signatures and reconciliation result.
+
+For the judge view, `lib/devnet-rehearsal.ts` contains the public market addresses and confirmed transaction signatures from this rehearsal. `npm run dev:judge` opens the interactive replay without a wallet. The replay is historical and uses test USDC; its buttons do not broadcast. Current devnet state is shown separately when the RPC is reachable. A host can override the market and mint with `PRIMA_DEMO_MARKET` and `PRIMA_DEMO_MINT`.
+
+Trader mode lives at `/trade` and only enables wallet actions after `PRIMA_TRADER_MARKET` and `PRIMA_TRADER_MINT` point to a separate devnet market. The presenter prepares liquidity with `npm run operator -- seed` and funds each visitor manually with `npm run operator -- fund <wallet>` from that market's run directory. This keeps the recorded judge market isolated and avoids a public faucet or hosted signer.

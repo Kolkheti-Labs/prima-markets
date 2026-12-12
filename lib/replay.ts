@@ -30,7 +30,7 @@ export async function replayDemo(
             await pause(1_000);
             now = (await fetchSysvarClock(rpc, { commitment: "confirmed" })).unixTimestamp;
           }
-          if (now < january.challengeUntil) throw new Error("The validator clock did not reach January's deadline. Check localnet and rerun replay.");
+          if (now < january.challengeUntil) throw new Error(`The validator clock did not reach January's deadline. Check ${settings.cluster} and rerun replay.`);
         }
       }
     }
@@ -50,7 +50,7 @@ export async function replayStep(
   const [{ book, market, now }, assertion, accounts] = await Promise.all([
     readMarket(rpc, settings), readAssertion(rpc, settings, seq), printAccounts(settings, seq),
   ]);
-  if (market.admin !== admin.address) throw new Error("This replay requires the local market admin.");
+  if (market.admin !== admin.address) throw new Error("This replay requires the market admin.");
   if (assertion && (assertion.asserter !== admin.address || assertion.assertedValue !== proposed)) {
     throw new Error(`Sequence ${seq} already has a different assertion. Start a fresh run.`);
   }
@@ -90,7 +90,7 @@ export async function replayStep(
       })], "Challenge February and escrow another 5,000 test USDC");
 
     case "feb-resolve":
-      if (assertion?.challenger !== challenger.address) throw new Error("Challenge February with the local challenger first.");
+      if (assertion?.challenger !== challenger.address) throw new Error("Challenge February with the configured challenger first.");
       if (assertion.status === AssertionStatus.Resolved) {
         if (assertion.finalValue === value) return;
         throw new Error("February was resolved at a different value.");

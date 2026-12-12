@@ -1,19 +1,45 @@
 import {
-  appendTransactionMessageInstructions, compileTransaction, createSolanaRpc,
+  appendTransactionMessageInstructions, compileTransaction, createDefaultRpcTransport, createSolanaRpc, createSolanaRpcFromTransport,
   createTransactionMessage, devnet, getBase64EncodedWireTransaction, getSignatureFromTransaction,
-  pipe, setTransactionMessageFeePayerSigner, setTransactionMessageLifetimeUsingBlockhash,
-  signTransactionMessageWithSigners,
+  isSolanaError, pipe, setTransactionMessageFeePayerSigner, setTransactionMessageLifetimeUsingBlockhash,
+  signTransactionMessageWithSigners, SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR,
   type Instruction, type TransactionSigner,
 } from "@solana/kit";
-import { localRpcUrl } from "./settings";
+import { clusterRpcUrl, DEVNET_GENESIS_HASH, type Cluster } from "./settings";
 
 const commitment = "confirmed";
 // Kit uses its test-cluster brand to expose faucet RPC methods.
-export function connectRpc(url: string) {
-  return createSolanaRpc(devnet(localRpcUrl(url)));
+export function connectRpc(url: string, cluster: Cluster = "localnet") {
+  const endpoint = devnet(clusterRpcUrl(url, cluster));
+  if (cluster === "localnet") return createSolanaRpc(endpoint);
+  const transport = createDefaultRpcTransport({ url: endpoint });
+  let retryAt = 0;
+  const rateLimited = (async <TResponse>(request: Parameters<typeof transport>[0]) => {
+    for (let attempt = 0; ; attempt += 1) {
+      const delay = retryAt - Date.now();
+      if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+      request.signal?.throwIfAborted();
+      try {
+        // A retry uses the same signed bytes and transaction signature for sends.
+        return await transport<TResponse>(request);
+      } catch (error) {
+        if (!isSolanaError(error, SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR) ||
+            error.context.statusCode !== 429 || attempt >= 4) throw error;
+        const seconds = Number(error.context.headers.get("retry-after")) || 10;
+        retryAt = Math.max(retryAt, Date.now() + Math.max(seconds, 1) * 1_000);
+      }
+    }
+  }) as typeof transport;
+  return createSolanaRpcFromTransport(rateLimited);
 }
 
 export type Rpc = ReturnType<typeof connectRpc>;
+
+export async function verifyCluster(rpc: Rpc, cluster: Cluster) {
+  if (cluster === "devnet" && await rpc.getGenesisHash().send() !== DEVNET_GENESIS_HASH) {
+    throw new Error("The configured RPC is not Solana devnet.");
+  }
+}
 
 export async function prepare(rpc: Rpc, payer: TransactionSigner, instructions: readonly Instruction[]) {
   const { value: lifetime } = await rpc.getLatestBlockhash({ commitment }).send();

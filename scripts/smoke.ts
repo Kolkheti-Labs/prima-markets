@@ -6,13 +6,13 @@ import { generateKeyPairSigner, type TransactionSigner } from "@solana/kit";
 import { fetchToken, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { BOND, CLAIM, pnlAtMark, UNIT } from "../lib/amounts";
 import { getCancelOrderInstruction } from "../lib/generated/clearing";
-import { claimTokens, initializeRun, loadSigner, type Send } from "../lib/local-run";
+import { claimTokens, initializeRun, loadSettings, loadSigner, runDirectory, type Send } from "../lib/local-run";
 import {
-  depositInstructions, placeInstruction, printAccounts, readAssertion, readMarket,
+  depositInstructions, marketAccounts, placeInstruction, printAccounts, readAssertion, readMarket,
   settleInstruction, Side, takeInstruction, tokenAddress, traderAccounts,
 } from "../lib/market";
 import { replayStep, type replaySteps } from "../lib/replay";
-import { connectRpc, prepare, submit, type Rpc } from "../lib/transactions";
+import { connectRpc, prepare, submit, verifyCluster, type Rpc } from "../lib/transactions";
 import type { Settings } from "../lib/settings";
 
 function makeSend(rpc: Rpc): Send {
@@ -28,7 +28,7 @@ async function waitForClock(rpc: Rpc, settings: Settings, deadline: bigint) {
     if ((await readMarket(rpc, settings)).now >= deadline) return;
     await new Promise((resolve) => setTimeout(resolve, 1_000));
   }
-  throw new Error("Local clock did not reach the deadline.");
+  throw new Error(`${settings.cluster} clock did not reach the deadline.`);
 }
 
 async function checkPosition(rpc: Rpc, settings: Settings, trader: TransactionSigner, size: bigint, pnl: bigint) {
@@ -41,10 +41,28 @@ async function checkPosition(rpc: Rpc, settings: Settings, trader: TransactionSi
 }
 
 async function main() {
-  const directory = await mkdtemp(join(tmpdir(), "prima-smoke-"));
-  const settings = await initializeRun(directory, process.env.PRIMA_SMOKE_RPC ?? "http://127.0.0.1:8899", makeSend);
-  const rpc = connectRpc(settings.rpcUrl);
-  const send = makeSend(rpc);
+  const [option, ...extra] = process.argv.slice(2);
+  if (extra.length || (option !== undefined && option !== "--devnet")) throw new Error("Use npm run test:local or npm run test:devnet.");
+  const onDevnet = option === "--devnet";
+  if (onDevnet && !process.env.PRIMA_RUN_DIR) throw new Error("Set PRIMA_RUN_DIR to a fresh, initialized devnet run.");
+  const directory = onDevnet ? runDirectory() : await mkdtemp(join(tmpdir(), "prima-smoke-"));
+  const settings = onDevnet ? await loadSettings(directory)
+    : await initializeRun(directory, process.env.PRIMA_SMOKE_RPC ?? "http://127.0.0.1:8899", makeSend);
+  if (settings.cluster !== (onDevnet ? "devnet" : "localnet")) throw new Error("Rehearsal mode does not match the configured cluster.");
+  const rpc = connectRpc(settings.rpcUrl, settings.cluster);
+  await verifyCluster(rpc, settings.cluster);
+  if (onDevnet) {
+    const { book } = await readMarket(rpc, settings);
+    if (book.printSeq !== 0n || book.orders.length !== 0 || book.openInterest !== 0n ||
+        await readAssertion(rpc, settings, 1n)) throw new Error("Use an unused devnet demo market for the rehearsal.");
+  }
+  const send = onDevnet ? async (...[payer, instructions, label]: Parameters<Send>) => {
+    const transaction = await prepare(rpc, payer, instructions);
+    console.log(`${label} · devnet · fee payer ${payer.address} · simulation passed`);
+    const signature = await submit(rpc, transaction);
+    console.log(`${label} · ${signature}`);
+    return signature;
+  } : makeSend(rpc);
   const [admin, challenger, faucet, alice, bob] = await Promise.all([
     loadSigner("admin", directory), loadSigner("challenger", directory), loadSigner("faucet", directory),
     generateKeyPairSigner(), generateKeyPairSigner(),
@@ -104,6 +122,8 @@ async function main() {
   }
 
   const confirmed = { commitment: "confirmed" } as const;
+  const collateralVault = await fetchToken(rpc, (await marketAccounts(settings)).vault, confirmed);
+  assert.equal(collateralVault.data.amount, 2n * CLAIM);
   const winner = await fetchToken(rpc, await tokenAddress(settings.mint, challenger.address), confirmed);
   assert.equal(winner.programAddress, TOKEN_PROGRAM_ADDRESS);
   assert.equal(winner.data.amount, 2n * BOND);
@@ -116,7 +136,7 @@ async function main() {
     ...await traderAccounts(settings, bob.address), owner: bob, orderId: postOnlyOffer.id,
   })]), /OrderNotFound/);
 
-  console.log("Verified both prints, position sizes, post-only matching, and the 10,000 test USDC payout.");
+  console.log(`Verified both prints, position sizes, post-only matching, collateral conservation, and the 10,000 test USDC payout on ${settings.cluster}.`);
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });
