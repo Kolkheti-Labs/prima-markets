@@ -22,3 +22,5 @@ python3 dcx/dcx_fixture.py --verify dcx/dcx_prints.json
 ```
 
 The Rust tests load the same fixture as Python and check every print, including the base. The separate crate lockfile pins the calculator dependencies independently of the Solana program workspace.
+
+The [SEDA oracle](seda/README.md) uses this crate for historical replay. The same WASM supports a standalone Federal Reserve construction observation and local source diagnostics.

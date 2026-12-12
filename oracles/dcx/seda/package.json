@@ -1,0 +1,16 @@
+{
+  "name": "prima-dcx-seda",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "cargo build --target wasm32-wasip1 --profile release-wasm",
+    "test": "bun test tests/",
+    "probe": "bun scripts/probe.mjs",
+    "construction-testnet": "bun scripts/construction-testnet.mjs"
+  },
+  "devDependencies": {
+    "@seda-protocol/dev-tools": "1.0.3",
+    "@seda-protocol/vm": "1.1.0",
+    "bun": "1.3.11"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "modules": [],
+  "fastOnly": false,
+  "routeGroup": "proxy",
+  "routes": [
+    {
+      "type": "upstream",
+      "path": "/dcx-eia-az-commercial-2025-01",
+      "method": "GET",
+      "upstreamUrl": "https://api.eia.gov/v2/electricity/retail-sales/data/?frequency=monthly&data%5B%5D=sales&facets%5Bstateid%5D%5B%5D=AZ&facets%5Bsectorid%5D%5B%5D=COM&start=2025-01&end=2025-01&length=1&api_key={$EIA_API_KEY}",
+      "allowedQueryParams": [],
+      "jsonPath": "$.response.data",
+      "useLegacyJsonPath": true
+    }
+  ]
+}
