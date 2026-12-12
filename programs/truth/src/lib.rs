@@ -3,7 +3,7 @@ use anchor_spl::token::{self, InitializeAccount3, Mint, Token, TokenAccount, Tra
 use clearing::Book;
 use venue::Market;
 
-declare_id!("9r16VwpVKGV52uZhgVtLNueRjhBbGJYL658k2zFtxxaw");
+declare_id!("DtE92GnoWZoCywkvTLqZn6jT41hVauLyrN3dKaXRF7CX");
 
 const QUOTE_DECIMALS: u8 = 6;
 pub const BOND: u64 = 5_000_000_000;

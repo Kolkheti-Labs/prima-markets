@@ -563,6 +563,58 @@ fn seed_print_tokens(demo: &mut Demo, trader: &Trader, amount: u64, state: Accou
 }
 
 #[test]
+fn resting_orders_require_positive_reserves_at_the_price_bounds() {
+    let (mut demo, alice, bob) = Demo::new(5);
+    let before: Book = read(&demo.svm, demo.book);
+    assert_error(demo.place(&alice, Side::Buy, 80, 1), "ZeroOrderReserve");
+    assert_error(demo.place(&bob, Side::Sell, 160, 1), "ZeroOrderReserve");
+    let book: Book = read(&demo.svm, demo.book);
+    let alice_margin: Margin = read(&demo.svm, alice.margin);
+    let bob_margin: Margin = read(&demo.svm, bob.margin);
+    assert!(book.orders.is_empty());
+    assert_eq!(book.next_order_id, before.next_order_id);
+    for margin in [alice_margin, bob_margin] {
+        assert_eq!((margin.bid_reserve, margin.ask_reserve), (0, 0));
+        assert_eq!(margin.collateral, 1_000 * UNIT);
+    }
+
+    for (trader, side, price) in [
+        (&alice, Side::Buy, 80 * UNIT + 1),
+        (&bob, Side::Sell, 160 * UNIT - 1),
+    ] {
+        demo.order(
+            trader,
+            clearing::instruction::PlaceLimit {
+                side,
+                price,
+                size: 1,
+            },
+        )
+        .unwrap();
+    }
+    let alice_margin: Margin = read(&demo.svm, alice.margin);
+    let bob_margin: Margin = read(&demo.svm, bob.margin);
+    assert_eq!((alice_margin.bid_reserve, bob_margin.ask_reserve), (1, 1));
+    demo.take(&alice, &bob, Side::Buy, 160, 1, before.next_order_id + 1)
+        .unwrap();
+    demo.take(&bob, &alice, Side::Sell, 80, 1, before.next_order_id)
+        .unwrap();
+
+    let deploy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy");
+    demo.svm
+        .add_program_from_file(address(truth::ID), deploy.join("truth.so"))
+        .expect("build truth for SBF before running this test");
+    let bond = seed_print_tokens(&mut demo, &alice, BOND, AccountState::Initialized);
+    let print = PrintAccounts::new(demo.market, 1);
+    print.post(&mut demo, &alice, bond, 80 * UNIT).unwrap();
+    let assertion: Assertion = read(&demo.svm, print.assertion);
+    demo.set_time(assertion.challenge_until);
+    print.finalise(&mut demo, &alice, bond).unwrap();
+    let book: Book = read(&demo.svm, demo.book);
+    assert_eq!(book.mark, 80 * UNIT);
+}
+
+#[test]
 fn bonded_dcx_prints_settle_and_release_reserves() {
     let (mut demo, alice, bob) = Demo::new(5);
     let deploy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy");

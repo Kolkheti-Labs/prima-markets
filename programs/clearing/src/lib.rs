@@ -5,11 +5,11 @@ use venue::Market;
 mod state;
 pub use state::{Book, Margin, Order, Side, BOOK_CAPACITY};
 
-declare_id!("GDaJax2FzaPTLQLs9HXCyoswGUm9TeHwicN11XiRQNp3");
+declare_id!("PC3gAwrkeMUhQh546zhg9N6u8oMm7q4s3MNhhadASDe");
 
 const QUOTE_DECIMALS: u8 = 6;
 const POST_ONLY_SECS: i64 = 60;
-const TRUTH_PROGRAM_ID: Pubkey = pubkey!("9r16VwpVKGV52uZhgVtLNueRjhBbGJYL658k2zFtxxaw");
+const TRUTH_PROGRAM_ID: Pubkey = pubkey!("DtE92GnoWZoCywkvTLqZn6jT41hVauLyrN3dKaXRF7CX");
 
 #[program]
 pub mod clearing {
@@ -126,6 +126,11 @@ pub mod clearing {
     pub fn place_limit(ctx: Context<ManageOrder>, side: Side, price: u64, size: u64) -> Result<()> {
         let market = &ctx.accounts.market;
         validate_order(market, price, size)?;
+        let zero_reserve_price = match side {
+            Side::Buy => market.min_price,
+            Side::Sell => market.max_price,
+        };
+        require_neq!(price, zero_reserve_price, ClearingError::ZeroOrderReserve);
         let book = &mut ctx.accounts.book;
         require!(
             !book
@@ -468,4 +473,6 @@ pub enum ClearingError {
     WrongPrintSequence,
     #[msg("Only non-crossing limits can be placed during the post-print window")]
     PostOnlyWindow,
+    #[msg("Resting bids must be above the minimum and resting asks below the maximum")]
+    ZeroOrderReserve,
 }

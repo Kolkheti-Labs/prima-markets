@@ -3,9 +3,14 @@ anchor_version = "0.32.1"
 solana_version = "4.3.0-rc.1"
 
 [programs.localnet]
-venue = "6eFXNSjT6uD9Rdgcyvgd1fXWdsD9oHLJhVxR3z9SizBH"
-clearing = "GDaJax2FzaPTLQLs9HXCyoswGUm9TeHwicN11XiRQNp3"
-truth = "9r16VwpVKGV52uZhgVtLNueRjhBbGJYL658k2zFtxxaw"
+venue = "BNTEX4ge2qDwGprCTX6cXZbwbLUTWCcxSfmBzscKYg4X"
+clearing = "PC3gAwrkeMUhQh546zhg9N6u8oMm7q4s3MNhhadASDe"
+truth = "DtE92GnoWZoCywkvTLqZn6jT41hVauLyrN3dKaXRF7CX"
+
+[programs.devnet]
+venue = "BNTEX4ge2qDwGprCTX6cXZbwbLUTWCcxSfmBzscKYg4X"
+clearing = "PC3gAwrkeMUhQh546zhg9N6u8oMm7q4s3MNhhadASDe"
+truth = "DtE92GnoWZoCywkvTLqZn6jT41hVauLyrN3dKaXRF7CX"
 
 [provider]
 cluster = "localnet"

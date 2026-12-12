@@ -1,5 +1,5 @@
 {
-  "address": "GDaJax2FzaPTLQLs9HXCyoswGUm9TeHwicN11XiRQNp3",
+  "address": "PC3gAwrkeMUhQh546zhg9N6u8oMm7q4s3MNhhadASDe",
   "metadata": {
     "name": "clearing",
     "version": "0.1.0",
@@ -440,38 +440,38 @@
             "program": {
               "kind": "const",
               "value": [
-                131,
+                191,
                 107,
-                15,
-                240,
-                51,
-                234,
-                128,
-                64,
-                96,
-                202,
-                27,
-                55,
-                230,
-                68,
-                25,
-                224,
-                87,
-                44,
-                146,
-                158,
-                101,
-                201,
-                75,
-                81,
+                184,
+                76,
                 50,
-                172,
+                40,
+                55,
+                189,
+                145,
+                73,
+                219,
+                0,
+                245,
+                75,
+                30,
+                110,
+                50,
+                207,
+                105,
                 74,
-                89,
-                180,
-                102,
-                57,
-                180
+                96,
+                222,
+                173,
+                240,
+                181,
+                124,
+                205,
+                142,
+                160,
+                146,
+                1,
+                36
               ]
             }
           }
@@ -1068,6 +1068,11 @@
       "code": 6014,
       "name": "PostOnlyWindow",
       "msg": "Only non-crossing limits can be placed during the post-print window"
+    },
+    {
+      "code": 6015,
+      "name": "ZeroOrderReserve",
+      "msg": "Resting bids must be above the minimum and resting asks below the maximum"
     }
   ],
   "types": [
