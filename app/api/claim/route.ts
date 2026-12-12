@@ -5,6 +5,7 @@ import { localRpcUrl } from "../../../lib/settings";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  if (process.env.PRIMA_DEMO_MARKET) return Response.json({ error: "The hosted market is read-only." }, { status: 403 });
   try {
     // Next may canonicalise Request.url to localhost even when the browser used 127.0.0.1.
     const host = request.headers.get("host");

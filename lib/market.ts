@@ -101,6 +101,11 @@ export async function depositInstructions(settings: Settings, owner: Transaction
   return hasMargin ? [deposit] : [clearing.getInitializeMarginInstruction(accounts), deposit];
 }
 
+export async function withdrawInstruction(settings: Settings, owner: TransactionSigner, amount: bigint) {
+  const accounts = await traderAccounts(settings, owner.address);
+  return clearing.getWithdrawInstruction({ ...accounts, owner, amount });
+}
+
 export async function placeInstruction(settings: Settings, owner: TransactionSigner, side: clearing.Side, price: bigint, size: bigint) {
   return clearing.getPlaceLimitInstruction({ ...await traderAccounts(settings, owner.address), owner, side, price, size });
 }

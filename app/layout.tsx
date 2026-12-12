@@ -3,7 +3,7 @@ import "./styles.css";
 
 export const metadata: Metadata = {
   title: "DCX-PERP · Prima Markets",
-  description: "Trade the data center expansion index on local Solana.",
+  description: "Explore the DCX-PERP market and a historical devnet trading, oracle and settlement replay.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
