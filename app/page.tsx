@@ -2,6 +2,7 @@ import { loadSettings } from "../lib/local-run";
 import { devnetRehearsal } from "../lib/devnet-rehearsal";
 import { DEVNET_RPC, parseSettings } from "../lib/settings";
 import { TradingPage } from "./trading";
+import { Logo } from "./logo";
 
 export const dynamic = "force-dynamic";
 const APP_BASE_PATH = process.env.NEXT_PUBLIC_APP_BASE_PATH ?? "";
@@ -23,7 +24,7 @@ export default async function Page() {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return <main className="shell setup">
-      <span className="brand">Prima Markets</span>
+      <span className="brand"><Logo /></span>
       <h1>Start the local market</h1>
       <p>Start the Solana validator and initialise a demo market before opening the trading page.</p>
       <code>npm run operator -- init</code>

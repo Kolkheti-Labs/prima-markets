@@ -7,3 +7,12 @@ __pycache__/
 *.tsbuildinfo
 /lib/generated/
 /next-env.d.ts
+
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id.json
+*keypair*.json

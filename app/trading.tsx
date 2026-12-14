@@ -13,6 +13,7 @@ import {
 } from "../lib/market";
 import type { Settings } from "../lib/settings";
 import { connectRpc, prepare, submit, verifyCluster } from "../lib/transactions";
+import { Logo } from "./logo";
 
 type Snapshot = Awaited<ReturnType<typeof readMarket>> & { pending?: Assertion; latest?: Assertion; january?: Assertion };
 type Review = { label: string; transaction: Awaited<ReturnType<typeof prepare>> };
@@ -77,7 +78,7 @@ export function TradingPage({ settings, demoTransactions, mode }: {
 
   return <main className="shell">
     <header className="topbar" id="top">
-      <a className="brand" href={appPath("/")}>Prima Markets</a>
+      <a className="brand" href={appPath("/")}><Logo /></a>
       <div className="connection">
         <span className="network"><i aria-hidden="true" />{network}</span>
         {demoTransactions !== undefined && SHOW_TRADER_LINK ? <a className="button compact" href={appPath("/trade/")}>Try trader mode</a>
