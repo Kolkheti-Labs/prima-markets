@@ -12,8 +12,8 @@ Each milestone has deliverables and exit criteria. A milestone is complete only 
 | Component | Today | Fate |
 | --- | --- | --- |
 | `programs/venue` | Anchor. `Market` account with price bounds and an open interest cap. | Retired. The Percolator market group holds this configuration. |
-| `programs/clearing` | Anchor. 32-slot order book, per-trader `Margin`, lazy settlement at each print, worst-case order reserves. | Retired. Percolator portfolios and the matcher take over. The book logic may survive as a matcher (decision D3). |
-| `programs/truth` | Anchor. Bonded `assert_print` with a 60-second challenge window and admin `resolve`, then a CPI to `clearing::on_print`. | Replaced by `programs/prima-oracle`. Its challenge-window idea carries over (decision D2). |
+| `programs/clearing` | Anchor. 32-slot order book, per-trader `Margin`, lazy settlement at each print, worst-case order reserves. | Retired. Percolator portfolios and the matcher take over. A prop AMM matcher replaces the book (decision D3). |
+| `programs/truth` | Anchor. Bonded `assert_print` with a 60-second challenge window and admin `resolve`, then a CPI to `clearing::on_print`. | Replaced by `programs/prima-oracle`. Its bonded challenge window returns in a later stage (decision D2). |
 | `oracles/dcx` | Exact rational DCX calculator. It matches the Python reference on every fixture print. | **Kept.** It becomes the methodology source of truth. |
 | `oracles/dcx/seda` | SEDA WASM with three modes: `historical_replay`, `fed_construction` and `source_probe`. | **Kept and extended** with a production `live_print` mode (M3). |
 | `dcx/` | Python reference, fixture and pinned sources. | Kept as the test oracle for every DCX value. |
@@ -30,29 +30,29 @@ flowchart LR
   end
   F -- signed DataResult --> K[Prima keeper]
   K -- post_print --> O[prima-oracle<br/>verify sig, bind dr_id,<br/>parse DCX result]
-  O -- after challenge window:<br/>PushAuthMark tag 63<br/>signed by oracle PDA --> P[Percolator market group<br/>asset 0 = DCX-PERP, AUTH_MARK]
+  O -- PushAuthMark tag 63<br/>signed by oracle PDA --> P[Percolator market group<br/>asset 0 = DCX-PERP, AUTH_MARK]
   T[Traders] -- deposit / trade / withdraw --> P
-  P -- matcher CPI --> M[Matcher<br/>vAMM / passive LP or Prima CLOB]
+  P -- matcher CPI --> M[Prima prop AMM matcher<br/>oracle-anchored levels,<br/>inventory skew]
   C[Crank keeper] -- tag 5 cranks, tag 48 fees --> P
   G[Governance] -- marketauth, roles,<br/>SEDA signer set --> P & O
 ```
 
 The integration does not change the Percolator wrapper. DCX-PERP is asset 0 of a market group configured in `AUTH_MARK` mode, through tag 62 `ConfigureAuthMark`. The asset's `oracle_authority` role is rotated by tag 65 to a PDA of `prima-oracle`, so only a SEDA-verified print can move the mark. A pushed mark only stages a target. The effective price then walks toward it under `max_price_move_bps_per_slot`, so a large print cannot gap the book in one slot.
 
-## Decisions to make early
+## Decisions
 
-Each decision below has a recommendation. Record the outcome in `docs/decisions/` before the milestone that depends on it starts.
+These decisions were made on 2026-12-16. Changing one later means updating this table and every milestone that depends on it.
 
-| ID | Question | Options | Recommendation | Needed by |
+| ID | Question | Decision | Why and what follows | Affects |
 | --- | --- | --- | --- | --- |
-| D1 | How does Percolator code enter this repo? | (a) git submodule pinned to a commit, (b) vendored copy under `percolator/` with a pinned-commit manifest, (c) cargo git dependency | **(b) vendored.** The source repo is currently private to `adpthegreat`. Prima needs a reviewable, buildable copy, and the auditors need one tree. Keep the port's `PORT_CHECKLIST.md` and deviations log alongside it. | M0 |
-| D2 | What is the trust model for a print? | (a) SEDA Fast signature is final, (b) SEDA Fast signature plus a challenge window with a bond and a SEDA Core fallback, (c) keep the operator assertion and use SEDA only for disputes | **(b).** SEDA Fast relies on a single signer key. A short window with a permissionless bonded challenge, resolved by a SEDA Core request or by governance, limits the damage from a compromised signer. Look at SEDA Core batch verification on Solana for M7. | M2 |
-| D3 | Who provides liquidity, and how is it matched? | (a) the ported passive-LP/vAMM matcher with a Prima-run LP, (b) a CLOB matcher program that implements matcher ABI v3 over Prima's book logic, (c) both, one per LP | **(a) for devnet, then (c).** (a) works today with no new on-chain matching code. (b) keeps Prima's maker/taker book, but a Percolator trade is always taker-versus-LP-portfolio, so each maker needs an LP portfolio or a matcher-run aggregate LP. Prototype (b) in M4 before committing to it. | M4 |
-| D4 | What marks positions between prints? | (a) the last print only (pure AUTH_MARK), (b) the print plus a trade-driven EWMA between prints (hybrid/EWMA lanes), (c) a scheduled interpolation pushed by the keeper | **(a) at launch.** It matches the product: PnL moves when a reading comes out. Model the consequence first. A trade far from the last print opens with an immediate mark-to-print loss that must be margined, unlike today's clearing, which only settles at a print. Revisit (b) with data from devnet. | M1 |
-| D5 | What happens when a print comes out? | (a) trading stays open while the effective price walks to the target, (b) the matcher pauses or widens quotes until effective equals target, (c) a post-only window like `clearing`'s 60 seconds | **(b)**, enforced in the matcher. Once a target is staged, it is public. Trading against the stale effective price during the walk is a free option. Percolator's "lagged" state already blocks withdraw and convert. | M4 |
-| D6 | Which data vintage does the index use? Census and EIA revise their data. | (a) first release only, (b) latest vintage at print time, (c) first release, plus an annual rebase | **(a).** Each print is final and reproducible from its pinned sources. Revisions flow into later prints through the base only if methodology version 2 says so. | M3 |
-| D7 | Who holds `marketauth` and the upgrade keys? | (a) a Squads multisig, (b) a MetaDAO futarchy DAO through the port's governance tags 100–102, (c) a multisig at launch, then a DAO | **(c).** The port's DAO binding is verified only against MetaDAO source and a mock, not a live DAO. | M8 |
-| D8 | Is the buyback or stake program in scope? | Ported but optional per market | **Out of scope for launch.** Revisit after M9. | — |
+| D1 | How does Percolator code enter this repo? | **Vendor a copy** under `percolator/` with a pinned-commit manifest. | The source repo is private to `adpthegreat`. Prima needs a reviewable, buildable copy, and the auditors need one tree. The port's `PORT_CHECKLIST.md` and deviations log come with it. | M0 |
+| D2 | What is the trust model for a print? | **For now, a verified SEDA Fast signature is final.** **Later, a bonded challenge window** with a SEDA Core or governance fallback. | Getting live is simpler, but one SEDA Fast signer key is the whole trust model until stage two ships. Until then, the controls are the `dr_id` binding, governance pause and signer rotation, freshness and period checks, and the price-move cap on the walk to a new print. The challenge window is scheduled in M7, before mainnet. | M2, M7 |
+| D3 | Who provides liquidity, and how is it matched? | **A prop AMM matcher.** It quotes discrete price levels in a CLOB-like ladder around the last print and skews them by the LP's inventory. | It gives traders order-book-style depth without an on-chain book. Each trade is a taker against the LP portfolio, which is the model Percolator's matcher ABI already uses. The LP operator updates the ladder with small, cheap transactions. The ported vAMM matcher is only a test stand-in until M4. | M1, M4 |
+| D4 | What marks positions between prints? | **The last print only** (pure `AUTH_MARK`). | PnL moves when a reading comes out, which matches the product. A trade far from the last print opens with an immediate mark-to-print loss that must be margined. The parameter sheet and the app must make that visible. | M1, M5 |
+| D5 | What happens while the price walks to a new print? | **The prop AMM pauses or widens its levels** until the effective price equals the target. | A staged target is public, so trading against the stale effective price is a free option. Percolator's "lagged" state already blocks withdraw and convert. | M4 |
+| D6 | Which data vintage does the index use? | **First release only.** | Each print is final and reproducible from its pinned sources. Revisions affect later prints only through a new methodology version. | M3 |
+| D7 | Who holds `marketauth`, the asset roles and the upgrade keys? | **A Squads multisig at launch, then a MetaDAO DAO** through tags 100–102. | The port's DAO binding is verified only against MetaDAO source and a mock. Moving to the DAO waits until the binding is proven against a live DAO. | M6, M8 |
+| D8 | Are the buyback and stake programs in scope? | **No.** | Revisit after M9. | — |
 
 ## M0 — Groundwork and toolchain
 
@@ -78,7 +78,7 @@ Each decision below has a recommendation. Record the outcome in `docs/decisions/
 **Goal:** reproduce today's demo economics on Percolator, with a keypair still acting as the oracle authority.
 
 - [ ] Write the DCX-PERP parameter sheet: collateral mint (6-decimal test USDC), initial mark `149.946197` ×1e6, initial and maintenance margin, `max_price_move_bps_per_slot`, `h_min`/`h_max` warmup, trade, liquidation and maintenance fees, OI caps and staleness timers. Justify each value against DCX's historical month-to-month moves in `dcx/dcx_prints.json`.
-- [ ] Add `scripts/percolator-init` with tag 0 `InitMarket`, tag 62 `ConfigureAuthMark` and the insurance top-up, plus LP portfolio and matcher setup (D3a).
+- [ ] Add `scripts/percolator-init` with tag 0 `InitMarket`, tag 62 `ConfigureAuthMark` and the insurance top-up, plus LP portfolio and matcher setup. The ported vAMM matcher stands in for the prop AMM until M4.
 - [ ] Write a LiteSVM walkthrough test against the real `.so` files. Alice and Bob open one-unit positions, and the two historical prints are pushed with tag 63. Cranks run to convergence, and the final PnL is checked against the clearing demo: `+29.154611` and `−29.154611`. Document any difference that D4 or the engine's fees and warmup explain.
 - [ ] Shock tests:
   - a print at the range edge
@@ -94,7 +94,7 @@ Each decision below has a recommendation. Record the outcome in `docs/decisions/
 **Goal:** no human key can set the DCX mark.
 
 - [ ] New Pinocchio program, `programs/prima-oracle`:
-  - [ ] **Config PDA**: Percolator market and asset index, allowed SEDA Fast signer addresses (20-byte Ethereum addresses, rotatable by governance), pinned DCX exec and tally program IDs, methodology version, challenge window, bond size and the next expected reporting period.
+  - [ ] **Config PDA**: Percolator market and asset index, allowed SEDA Fast signer addresses (20-byte Ethereum addresses, rotatable by governance), pinned DCX exec and tally program IDs, methodology version, the next expected reporting period and a `paused` flag.
   - [ ] **`post_print`** (permissionless): takes the SEDA `DataResult` fields and the 65-byte signature, then:
     - verifies them with `verify_and_get_result`
     - requires `consensus == true` and `exit_code == 0`
@@ -103,14 +103,14 @@ Each decision below has a recommendation. Record the outcome in `docs/decisions/
     - checks the methodology version and that the reporting period is the next expected one
     - checks the value range and the freshness of `block_timestamp`
     - stores a `Print` PDA keyed by period
-  - [ ] **`challenge`** and **`resolve`** per D2: a bonded challenge inside the window, resolved by a second SEDA Core result or by governance. Reuse `truth`'s bond accounting and its tests.
-  - [ ] **`finalize`** (permissionless, after the window): CPIs Percolator tag 63 `PushAuthMark`, signed by the program's `oracle_authority` PDA, then pays out bonds.
+  - [ ] **Push** in the same instruction (D2, stage one): CPI to Percolator tag 63 `PushAuthMark`, signed by the program's `oracle_authority` PDA. Keep the `Print` record separate from the push, so the stage-two challenge window (M7) can sit between them without changing the account layout.
+  - [ ] **Governance controls**: `set_signers`, plus `pause` and `unpause`, which block `post_print` while a signer is suspected.
 - [ ] Rotate asset 0's `oracle_authority` to the `prima-oracle` PDA with tag 65. Add a test that the old key can no longer push.
 - [ ] Tests:
   - the verifier conformance fixtures
   - a recorded DCX SEDA testnet result end to end
   - wrong signer, high-S signature, tampered payload, wrong `dr_id`, replayed period, skipped period, out-of-range value, stale timestamp
-  - challenge and resolve paths
+  - pause, signer rotation, and a print from a removed signer
   - a CU budget for `post_print`, where secp256k1 recovery alone costs about 25k CU
 - [ ] Generate an IDL with Shank or Codama for the TS client.
 
@@ -138,11 +138,15 @@ Each decision below has a recommendation. Record the outcome in `docs/decisions/
 
 **Goal:** a market a trader would use, and an LP can run without losing money to the print.
 
-- [ ] Run the ported vAMM/passive-LP matcher with a Prima LP portfolio (D3a). Set quotes around the last print, with spread and size limits taken from the parameter sheet.
-- [ ] Add print-lag protection (D5): the matcher rejects or widens quotes while the target and effective prices differ. Add tests in which a taker tries to trade during the walk.
-- [ ] Prototype the CLOB matcher (D3b). It ports `clearing`'s price-time book and order reserves into a matcher context and implements ABI v3. It must set the backing-fee-cap flag bits, because the ported matcher's known gap rejects those fills. Decide go or no-go on the CLOB from the prototype's CU and account-size numbers.
+- [ ] New Pinocchio matcher, `programs/prop-amm` (D3). It implements matcher ABI v3 (tags 0, 2 and 3):
+  - **Context**: the reference price (the last print, read from the market's oracle profile), a level ladder (offset in bps and size per level, both sides), an inventory skew coefficient, a maximum inventory, a fee, and the operator key.
+  - **Fill**: walks the levels like a CLOB, from the best level outward, up to the taker's limit. Shifts the ladder against the LP's current inventory, and returns the size-weighted execution price. Supports partial fills (`FLAG_PARTIAL_OK`).
+  - **Ladder updates**: a cheap `update_quote` instruction, signed by the operator, sets levels, sizes and skew. It carries a sequence number or expiry, so an old quote cannot be replayed.
+  - **Safety**: rejects fills when the quote is stale, when inventory would exceed its maximum, and while the market is lagged after a print (D5). Sets the backing-fee-cap flag bits, which the ported matcher never sets, so the wrapper accepts its fills.
+  - **Tests**: ABI conformance against the wrapper's checks, fills across several levels, inventory skew, quote expiry, the post-print pause, and a CU budget for an eleven-leg batch.
+- [ ] Quoting service for the LP operator. It sets the ladder from the last print, inventory and the parameter sheet, and widens or pulls the ladder ahead of scheduled releases.
 - [ ] Write an LP risk model: the expected loss at a print, given DCX's move distribution and the margin parameters. Size the insurance fund and the initial LP capital from it.
-- [ ] Keepers: a crank loop (tag 5), a maintenance-fee sync (tag 48), print finalization and liquidations, each under a supervisor with alerting. Start from `percolator-cli crank run --loop`.
+- [ ] Keepers: a crank loop (tag 5), a maintenance-fee sync (tag 48), print posting and liquidations, each under a supervisor with alerting. Start from `percolator-cli crank run --loop`.
 
 **Exit criteria:** a 30-day simulated history (replayed prints plus randomized order flow) leaves the LP and insurance solvent within the risk model's bounds, with no stuck cranks.
 
@@ -152,7 +156,7 @@ Each decision below has a recommendation. Record the outcome in `docs/decisions/
 
 - [ ] TS client: reuse the Percolator CLI's `@percolator/core`. Its encoders and PDAs are generated from the SDK parity fixtures. Add a Codama client for `prima-oracle`. Drop the Anchor IDLs for `venue`, `clearing` and `truth`.
 - [ ] App trader flow: deposit, open and close, the position with mark and print history, liquidation price, the haircut `h` and warmup status, withdraw. The "Settle position" step goes away, because settlement is continuous at each print.
-- [ ] App print view: the current print, its SEDA request ID and signer, the challenge-window countdown, the target versus effective price during the walk, and links to the print archive.
+- [ ] App print view: the current print, its SEDA request ID and signer (and the challenge-window countdown once stage two of D2 ships), the target versus effective price during the walk, and links to the print archive.
 - [ ] Operator CLI: `init`, `fund`, `seed` and `replay` re-implemented over Percolator and `prima-oracle`. `replay` posts recorded SEDA results instead of operator assertions.
 - [ ] Re-record the judge mode against the new devnet rehearsal (M6).
 - [ ] Retire `programs/venue`, `programs/clearing` and `programs/truth` and their IDLs once nothing references them.
@@ -164,10 +168,10 @@ Each decision below has a recommendation. Record the outcome in `docs/decisions/
 **Goal:** the full stack runs unattended on devnet, with outside users.
 
 - [ ] Deploy the wrapper, matcher and `prima-oracle` as SBPF v3. Upgrade authority sits with a devnet Squads multisig.
-- [ ] Run the full print cycle from SEDA testnet: request, Fast signature, `post_print`, window, `finalize`, `PushAuthMark`, cranks.
+- [ ] Run the full print cycle from SEDA testnet: request, Fast signature, `post_print` with its `PushAuthMark` CPI, then cranks.
 - [ ] Run each of these game days once and write up the results:
   - a large print move
-  - a compromised SEDA signer (the challenge path)
+  - a compromised SEDA signer, handled by pause and rotation (stage one of D2)
   - a missed print and a stale market
   - a liquidation cascade
   - a side reset
@@ -196,11 +200,12 @@ Each decision below has a recommendation. Record the outcome in `docs/decisions/
 - [ ] External audits, in scope order:
   1. the Percolator wrapper port and its deviations
   2. `prima-oracle` with the verifier crate and the `dr_id` binding
-  3. the matcher (CLOB if built)
+  3. the prop AMM matcher
   4. the SEDA WASM and the tally
 
   The engine is vendored verbatim, but it still needs audit coverage or a reliance letter for this build.
-- [ ] Decide whether SEDA Core batch-proof verification on Solana replaces or backs the single-signer Fast path. Implement it if D2 needs it.
+- [ ] **D2 stage two, before mainnet:** add the challenge window to `prima-oracle`. `post_print` records the print. A permissionless bonded `challenge` can be filed within the window. `resolve` uses a second SEDA Core result or governance. A permissionless `finalize` pushes the mark and pays out the bonds. Reuse `truth`'s bond accounting and tests, and add the game day for a compromised signer.
+- [ ] Decide whether SEDA Core batch-proof verification on Solana should replace the single-signer Fast path or back it up.
 - [ ] Bug bounty published before mainnet, with scope and payout tiers.
 
 **Exit criteria:** every audit finding is fixed or accepted with a written rationale, and fixes are re-reviewed. The Kani and fuzz results are archived.
@@ -226,13 +231,13 @@ Each decision below has a recommendation. Record the outcome in `docs/decisions/
 
 - [ ] Launch DCX-PERP with low OI caps and per-account limits. The first print cycle is watched live.
 - [ ] Raise the caps in steps after clean print cycles. Each step is a recorded governance action.
-- [ ] Post-launch review after three prints: compare realized LP and insurance PnL with the model, check matcher spreads, and revisit D3 and D4.
+- [ ] Post-launch review after three prints: compare realized LP and insurance PnL with the model, check the prop AMM's spreads and inventory, and revisit D4.
 - [ ] Next markets reuse the stack, each as a new asset slot or market group, with its own methodology and SEDA program.
 
 ## Risks to watch
 
 - **Thin prints.** A monthly print means long periods with no new information, followed by large jumps. Margin, the price-move cap and LP spreads must all be set for the jump, not for daily volatility.
-- **Single-signer oracle.** SEDA Fast verification trusts one key per allowed signer. The `dr_id` binding, the challenge window and signer rotation are the controls.
+- **Single-signer oracle.** SEDA Fast verification trusts one key per allowed signer. Until the challenge window ships in M7, the controls are the `dr_id` binding, pause, signer rotation and the price-move cap.
 - **Port maturity.** The Percolator port has known-failing tests, unrun proofs and no deployment history. M0–M1 will surface toolchain breaks, and M7 is not optional.
 - **Source availability.** EIA needs an API key, SEC throttles automated clients, and Census and Fed publication dates move. The print schedule must allow for a delay without leaving the market stale.
 - **Methodology changes.** Any change to weights, basket or vintage policy is a new methodology version, which needs governance approval and a SEDA program update. Prints from before and after the change must never mix.
